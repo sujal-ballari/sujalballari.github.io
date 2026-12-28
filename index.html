@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CUBIQ · Twisty Puzzle Studio</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:ui-rounded,"SF Pro Display","Segoe UI",system-ui,sans-serif;color:#f4f6ff;background:#080a16;min-height:100vh;overflow-x:hidden;user-select:none}
+.blob{position:fixed;width:55vmax;height:55vmax;border-radius:50%;filter:blur(90px);opacity:.42;z-index:-1;animation:drift 18s ease-in-out infinite alternate}
+.b1{background:#5b4bff;top:-20vmax;left:-15vmax}
+.b2{background:#ff3d81;bottom:-25vmax;right:-15vmax;animation-delay:-7s}
+.b3{background:#00c2b8;top:30%;left:40%;width:35vmax;height:35vmax;animation-delay:-12s}
+@keyframes drift{to{transform:translate(12vmax,8vmax) scale(1.2)}}
+
+.glass{position:relative;background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 45%,rgba(255,255,255,.09));
+ backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
+ border:1px solid rgba(255,255,255,.18);border-radius:28px;
+ box-shadow:inset 0 1px 1px rgba(255,255,255,.45),inset 0 -8px 20px rgba(255,255,255,.04),0 18px 50px rgba(0,0,0,.35)}
+.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+ background:radial-gradient(240px circle at var(--mx,-300px) var(--my,-300px),rgba(255,255,255,.16),transparent 65%)}
+
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:11px 20px;font-weight:600;
+ background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.04));box-shadow:inset 0 1px 1px rgba(255,255,255,.4);transition:.25s cubic-bezier(.3,1.6,.5,1)}
+button:hover{transform:translateY(-2px);background:rgba(255,255,255,.22)}
+button:active{transform:scale(.93)}
+button.pri{background:linear-gradient(135deg,#7b61ff,#ff4f8b);border-color:rgba(255,255,255,.4)}
+button:disabled{opacity:.4;pointer-events:none}
+
+header{margin:18px auto 0;width:min(1120px,94%);padding:14px 22px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:5}
+.logo{font-size:24px;font-weight:800;letter-spacing:5px;background:linear-gradient(90deg,#fff,#a9b8ff,#ffb3cf,#fff);background-size:300%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 7s linear infinite}
+@keyframes shine{to{background-position:300%}}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+
+#home{width:min(1120px,94%);margin:0 auto;padding-bottom:40px}
+.hero{text-align:center;padding:34px 0 26px}
+.hero h1{font-size:clamp(30px,5vw,54px);letter-spacing:-1px}
+.hero p{opacity:.65;margin-top:8px}
+#cards{display:flex;flex-wrap:wrap;gap:22px;justify-content:center}
+.card{width:340px;max-width:100%;padding:14px 18px 20px;text-align:center;cursor:pointer;animation:rise .8s cubic-bezier(.2,1.3,.4,1) backwards;transition:transform .35s cubic-bezier(.3,1.5,.5,1),border-color .3s}
+.card:hover{transform:translateY(-10px) scale(1.02);border-color:rgba(255,255,255,.45)}
+.card canvas{width:100%;aspect-ratio:1;display:block}
+.card h3{font-size:20px}
+.card small{display:block;opacity:.6;margin:4px 0 14px}
+@keyframes rise{from{opacity:0;transform:translateY(50px) scale(.92)}}
+
+#play{display:none;position:fixed;inset:0}
+#stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#play header{position:relative}
+.stats{position:absolute;top:104px;left:50%;transform:translateX(-50%);display:flex;gap:30px;padding:10px 30px;text-align:center;white-space:nowrap}
+.stats b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.stats span{font-size:11px;letter-spacing:2px;opacity:.55}
+.dock{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);padding:12px;width:max-content;max-width:96%}
+.tip{position:absolute;bottom:12px;width:100%;text-align:center;font-size:12px;opacity:.5;pointer-events:none}
+#win{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;padding:28px 46px;text-align:center;transition:.5s cubic-bezier(.3,1.6,.5,1)}
+#win.show{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
+#win h2{font-size:38px;margin-bottom:6px}
+#win p{margin-bottom:16px;opacity:.75}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:20}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+"three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+
+<section id="home">
+  <header class="glass" style="width:100%">
+    <div class="logo">CUBIQ</div>
+    <div class="row">
+      <button id="allShuffle">Shuffle all</button>
+      <button id="allSolve" class="pri">Solve all</button>
+      <button class="mute">🔊</button>
+    </div>
+  </header>
+  <div class="hero"><h1>Pick your puzzle.</h1><p>Five handcrafted 3D twisty puzzles. Tap one to start solving.</p></div>
+  <div id="cards"></div>
+</section>
+
+<section id="play">
+  <canvas id="stage"></canvas>
+  <header class="glass">
+    <button id="back">← All puzzles</button>
+    <div class="logo" id="title" style="font-size:18px;letter-spacing:2px"></div>
+    <button class="mute">🔊</button>
+  </header>
+  <div class="stats glass">
+    <div><b id="time">0.00</b><span>TIME</span></div>
+    <div><b id="moves">0</b><span>MOVES</span></div>
+    <div><b id="state">Solved</b><span>STATUS</span></div>
+  </div>
+  <div class="dock glass row">
+    <button id="shuffle" class="pri">⤮ Shuffle</button>
+    <button id="solve" class="pri">✦ Solve</button>
+    <button id="undo">↶ Undo</button>
+    <button id="reset">⟲ Reset</button>
+  </div>
+  <div class="tip">Drag a piece to turn · Drag empty space to rotate · Scroll to zoom · Space = shuffle · Enter = solve</div>
+  <div id="win" class="glass"><h2>Solved! 🎉</h2><p id="winText"></p><button class="pri" id="again">Play again</button></div>
+</section>
+<canvas id="fx"></canvas>
+
+<script type="module">
+import * as THREE from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const $=s=>document.querySelector(s);
+const PI=Math.PI;
+
+/* ================= SOUND ================= */
+let ac, muted=false, noiseBuf;
+function audio(){
+  if(!ac){
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    noiseBuf=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate);
+    const d=noiseBuf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  }
+  if(ac.state==='suspended') ac.resume();
+}
+addEventListener('pointerdown',audio);
+addEventListener('keydown',audio);
+function noise(freq,q,vol,dur,delay=0,sweep=1){
+  if(!ac||muted) return;
+  const t=ac.currentTime+delay, s=ac.createBufferSource(), f=ac.createBiquadFilter(), g=ac.createGain();
+  s.buffer=noiseBuf; f.type='bandpass'; f.Q.value=q;
+  f.frequency.setValueAtTime(freq,t); f.frequency.exponentialRampToValueAtTime(freq*sweep,t+dur);
+  g.gain.setValueAtTime(.001,t); g.gain.exponentialRampToValueAtTime(vol,t+.004); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  s.connect(f).connect(g).connect(ac.destination); s.start(t); s.stop(t+dur+.02);
+}
+function tone(freq,vol,dur,delay=0,type='sine',end=1){
+  if(!ac||muted) return;
+  const t=ac.currentTime+delay, o=ac.createOscillator(), g=ac.createGain();
+  o.type=type; o.frequency.setValueAtTime(freq,t); o.frequency.exponentialRampToValueAtTime(freq*end,t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+dur);
+}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const sfx={
+  slide:d=>noise(rnd(900,1200),.8,.12,d,0,2),                    // plastic gliding
+  clack:()=>{noise(rnd(2600,3500),3,.45,.035);noise(rnd(1300,1700),5,.22,.05,.012);tone(rnd(170,210),.22,.07,0,'sine',.55)},
+  tick:()=>tone(1400,.04,.05,0,'triangle'),
+  win:()=>[523,659,784,1047,1319].forEach((f,i)=>{tone(f,.14,.7,i*.09,'triangle');tone(f*2,.04,.5,i*.09)})
+};
+
+/* ================= GEOMETRY ================= */
+function clipPoly(pts,n,d){
+  const out=[];
+  for(let i=0;i<pts.length;i++){
+    const a=pts[i], b=pts[(i+1)%pts.length], da=n.dot(a)-d, db=n.dot(b)-d;
+    if(da<=1e-8) out.push(a);
+    if((da< -1e-8&&db>1e-8)||(da>1e-8&&db< -1e-8)) out.push(a.clone().lerp(b,da/(da-db)));
+  }
+  return out;
+}
+function sortAround(pts,n){
+  const c=avg(pts), u=pts[0].clone().sub(c).normalize(), w=n.clone().cross(u);
+  const ang=p=>{const q=p.clone().sub(c);return Math.atan2(q.dot(w),q.dot(u))};
+  return pts.sort((a,b)=>ang(a)-ang(b));
+}
+const avg=pts=>pts.reduce((s,p)=>s.add(p),V(0,0,0)).divideScalar(pts.length);
+function clipSolid(faces,n,d,tag){
+  const res=[], cap=[];
+  for(const f of faces){
+    const p=clipPoly(f.pts,n,d);
+    if(p.length<3) continue;
+    res.push({...f,pts:p});
+    for(const v of p) if(Math.abs(n.dot(v)-d)<1e-6&&!cap.some(q=>q.distanceTo(v)<1e-5)) cap.push(v);
+  }
+  if(cap.length>2&&!res.some(f=>f.n.dot(n)>.99999&&Math.abs(n.dot(f.pts[0])-d)<1e-6))
+    res.push({pts:sortAround(cap,n),n:n.clone(),tag});
+  return res;
+}
+function box(s){
+  const faces=[];
+  for(let a=0;a<3;a++) for(const sg of [1,-1]){
+    const n=V(0,0,0).setComponent(a,sg), pts=[];
+    for(const i of [-s,s]) for(const j of [-s,s]){
+      const p=V(0,0,0).setComponent(a,sg*s); p.setComponent((a+1)%3,i); p.setComponent((a+2)%3,j); pts.push(p);
+    }
+    faces.push({pts:sortAround(pts,n),n,tag:null});
+  }
+  return faces;
+}
+function area(pts){
+  const s=V(0,0,0);
+  for(let i=1;i<pts.length-1;i++) s.add(pts[i].clone().sub(pts[0]).cross(pts[i+1].clone().sub(pts[0])));
+  return s.length()/2;
+}
+function volume(faces){
+  const c=avg(faces.flatMap(f=>f.pts.map(p=>p.clone())));
+  return faces.reduce((v,f)=>v+area(f.pts)*Math.abs(f.n.dot(f.pts[0].clone().sub(c)))/3,0);
+}
+function roundCorners(pts,r){
+  const out=[], L=pts.length;
+  for(let i=0;i<L;i++){
+    const p=pts[i], a=pts[(i+L-1)%L], b=pts[(i+1)%L];
+    const e1=a.clone().sub(p), e2=b.clone().sub(p);
+    if(e1.angleTo(e2)>2.7){out.push(p);continue}
+    const s=p.clone().add(e1.setLength(Math.min(r,e1.length()*.4)));
+    const t=p.clone().add(e2.setLength(Math.min(r,e2.length()*.4)));
+    for(let k=0;k<=5;k++){
+      const u=k/5;
+      out.push(s.clone().multiplyScalar((1-u)**2).addScaledVector(p,2*u*(1-u)).addScaledVector(t,u*u));
+    }
+  }
+  return out;
+}
+function geom(tris,normals){
+  const g=new THREE.BufferGeometry().setFromPoints(tris);
+  if(normals) g.setAttribute('normal',new THREE.Float32BufferAttribute(normals.flatMap(n=>[n.x,n.y,n.z]),3));
+  else g.computeVertexNormals();
+  return g;
+}
+
+/* ================= MATERIALS ================= */
+const phys=o=>new THREE.MeshPhysicalMaterial({clearcoat:1,clearcoatRoughness:.12,roughness:.32,...o});
+const MAT={
+  body:phys({color:0x0c0d11,roughness:.45}),
+  white:phys({color:0xeeeeea}), yellow:phys({color:0xffcf00}), red:phys({color:0xc30f23}),
+  orange:phys({color:0xff5a00}), blue:phys({color:0x0650c8}), green:phys({color:0x009a44}),
+  mirror:phys({color:0xdfe3ea,metalness:1,roughness:.2})
+};
+
+/* ================= PUZZLE DEFINITIONS ================= */
+const X=V(1,0,0), Y=V(0,1,0), Z=V(0,0,1);
+function cubeFaces(colors,o=V(0,0,0)){
+  const f=[];
+  [X,Y,Z].forEach((a,i)=>[1,-1].forEach((s,j)=>f.push({n:a.clone().multiplyScalar(s),d:1.5+s*o.getComponent(i),color:colors[i*2+j]})));
+  f.forEach(a=>a.edges=f.filter(b=>Math.abs(a.n.dot(b.n))<.5));
+  return f;
+}
+const STD=['red','orange','white','yellow','green','blue'];
+const cubeDef=(o)=>({
+  axes:[X,Y,Z], cuts:[X,Y,Z].map(n=>({n,at:[-.5,.5]})),
+  layers:[[.5,9],[-.5,.5],[-9,-.5]], step:[PI/2,PI/2,PI/2], shuffle:[0,2], ...o
+});
+function cylinderDef(){
+  const R=1.62, N=64, f=[];
+  const caps=[{n:Y.clone(),d:1.5,color:'white'},{n:Y.clone().negate(),d:1.5,color:'yellow'}];
+  const cols=['red','green','orange','blue'];
+  for(let i=0;i<N;i++){
+    const t=(i+.5)*2*PI/N, k=Math.round(t/(PI/2))%4;
+    const c=V(Math.cos(k*PI/2),0,Math.sin(k*PI/2)), p=V(-c.z,0,c.x);
+    const q=[p.clone().sub(c).normalize(), p.clone().negate().sub(c).normalize()].map(n=>({n,d:0}));
+    f.push({n:V(Math.cos(t),0,Math.sin(t)),d:R*Math.cos(PI/N),color:cols[k],edges:[...q,...caps],curved:R});
+  }
+  caps.forEach(a=>{a.edges=f.map(s=>({n:s.n,d:s.d}))});
+  return cubeDef({faces:[...f,...caps], cuts:[{n:X,at:[-.54,.54]},{n:Y,at:[-.5,.5]},{n:Z,at:[-.54,.54]}],
+    layers:[[.54,9],[-.54,.54],[-9,-.54]], yLayers:[[.5,9],[-.5,.5],[-9,-.5]], step:[PI,PI/2,PI]});
+}
+function pyraDef(){
+  const R=3, r=R*Math.sqrt(8/9);
+  const U=[V(0,1,0),...[90,210,330].map(a=>V(r*Math.cos(a*PI/180),-R/3,r*Math.sin(a*PI/180)).divideScalar(R))];
+  const f=U.map((u,i)=>({n:u.clone().negate(),d:R/3,color:['yellow','green','red','blue'][i]}));
+  f.forEach(a=>a.edges=f.filter(b=>b!==a));
+  return {faces:f, axes:U, cuts:U.map(n=>({n,at:[R/9,5*R/9]})), layers:[[5*R/9,9],[R/9,9]],
+    step:[1,1,1,1].map(()=>2*PI/3), shuffle:[1], tips:true, lift:-.1};
+}
+const LIST=[
+  {id:'3x3',name:'Classic 3×3',info:'The legendary original',len:25,make:()=>cubeDef({faces:cubeFaces(STD)})},
+  {id:'2x2',name:'Pocket 2×2',info:'Small, quick and tricky',len:14,make:()=>cubeDef({faces:cubeFaces(STD),cuts:[X,Y,Z].map(n=>({n,at:[0]})),layers:[[0,9],[-9,0]],shuffle:[0,1]})},
+  {id:'mirror',name:'Mirror Cube',info:'Solve by shape, not colour',len:20,make:()=>{const o=V(.15,.3,.45);return cubeDef({faces:cubeFaces(Array(6).fill('mirror'),o),offset:o})}},
+  {id:'cyl',name:'Cylinder Cube',info:'Curved sides, half-turn slices',len:22,make:cylinderDef},
+  {id:'pyra',name:'Pyraminx',info:'Four faces, spinning tips',len:16,make:pyraDef}
+];
+
+/* ================= PUZZLE ENGINE ================= */
+class Puzzle{
+  constructor(cfg){
+    this.cfg=cfg; this.def=cfg.make();
+    this.root=new THREE.Group(); this.inner=new THREE.Group(); this.root.add(this.inner);
+    if(this.def.offset) this.inner.position.copy(this.def.offset).negate();
+    if(this.def.lift) this.inner.position.y=this.def.lift;
+    this.pieces=[]; this.queue=[]; this.history=[]; this.cur=null; this.intro=1;
+    this.build();
+    this.home=this.stickers();
+  }
+  build(){
+    const {faces,cuts}=this.def;
+    let solid=box(7);
+    faces.forEach((f,i)=>solid=clipSolid(solid,f.n,f.d,i));
+    let cells=[[]];
+    cuts.forEach(c=>{
+      const b=[-9,...c.at,9];
+      cells=cells.flatMap(cell=>b.slice(1).map((hi,i)=>[...cell,{n:c.n,lo:b[i],hi}]));
+    });
+    const planes=(cell,g)=>cell.flatMap(s=>[
+      ...(s.hi<9?[{n:s.n,d:s.hi-g}]:[]), ...(s.lo>-9?[{n:s.n.clone().negate(),d:-s.lo-g}]:[])]);
+    for(const cell of cells){
+      let body=solid;
+      for(const p of planes(cell,.009)){body=clipSolid(body,p.n,p.d,null); if(!body.length) break}
+      if(body.length<4||volume(body)<.004) continue;
+      const g=new THREE.Group(), tris=[], nrm=[];
+      for(const f of body){
+        const R=f.tag!==null&&faces[f.tag].curved;
+        for(let i=1;i<f.pts.length-1;i++) for(const p of [f.pts[0],f.pts[i],f.pts[i+1]]){
+          tris.push(p); nrm.push(R?V(p.x,0,p.z).normalize():f.n);
+        }
+      }
+      g.add(new THREE.Mesh(geom(tris,nrm),MAT.body));
+      g.userData={c:avg(body.flatMap(f=>f.pts.map(p=>p.clone()))),stickers:[]};
+      const inset=planes(cell,.055);
+      for(const f of solid){
+        if(f.tag===null) continue;
+        const face=faces[f.tag]; let p=f.pts;
+        for(const q of inset){p=clipPoly(p,q.n,q.d); if(p.length<3) break}
+        for(const q of face.edges){if(p.length<3) break; p=clipPoly(p,q.n,q.d-.065)}
+        p=p.filter((v,i)=>v.distanceTo(p[(i+1)%p.length])>1e-4);
+        if(p.length<3||area(p)<(face.curved?.0005:.02)) continue;
+        this.addSticker(g,p,face);
+      }
+      this.inner.add(g); this.pieces.push(g);
+    }
+  }
+  addSticker(g,p,face){
+    const n=face.n, tris=[];
+    g.userData.stickers.push({c:avg(p.map(v=>v.clone())),color:face.color});
+    if(face.curved){
+      const lifted=p.map(v=>{const k=(face.curved+.014)/face.curved;return V(v.x*k,v.y,v.z*k)});
+      const nrm=[];
+      for(let i=1;i<lifted.length-1;i++) for(const v of [lifted[0],lifted[i],lifted[i+1]]){tris.push(v);nrm.push(V(v.x,0,v.z).normalize())}
+      g.add(new THREE.Mesh(geom(tris,nrm),MAT[face.color])); return;
+    }
+    const base=roundCorners(p,.11), c=avg(base.map(v=>v.clone()));
+    const low=base.map(v=>v.clone().addScaledVector(n,.003));
+    const top=base.map(v=>{const d=c.clone().sub(v);return v.clone().add(d.setLength(Math.min(.028,d.length()*.3))).addScaledVector(n,.026)});
+    const tc=c.clone().addScaledVector(n,.026);
+    for(let i=0;i<base.length;i++){
+      const j=(i+1)%base.length;
+      tris.push(low[i],low[j],top[j], low[i],top[j],top[i], tc,top[i],top[j]);
+    }
+    const nrm=[];
+    for(let i=0;i<tris.length;i+=3){
+      const m=tris[i+1].clone().sub(tris[i]).cross(tris[i+2].clone().sub(tris[i])).normalize();
+      nrm.push(m,m,m);
+    }
+    g.add(new THREE.Mesh(geom(tris,nrm),MAT[face.color]));
+  }
+  stickers(){
+    return this.pieces.flatMap(p=>p.userData.stickers.map(s=>({color:s.color,c:s.c.clone().applyQuaternion(p.quaternion)})));
+  }
+  isSolved(){
+    const now=this.stickers(), seen=new Set(), e=new THREE.Euler(), q=new THREE.Quaternion();
+    for(let a=0;a<4;a++) for(let b=0;b<4;b++) for(let c=0;c<4;c++){
+      q.setFromEuler(e.set(a*PI/2,b*PI/2,c*PI/2));
+      const key=[q.x,q.y,q.z,q.w].map(v=>Math.round(Math.abs(v)*100)*Math.sign(Math.round(v*100)*Math.round((q.w||q.x||1)*100))).join();
+      if(seen.has(key)) continue; seen.add(key);
+      const v=V(0,0,0);
+      if(now.every(s=>{v.copy(s.c).applyQuaternion(q);return this.home.some(h=>h.color===s.color&&h.c.distanceToSquared(v)<.003)})) return true;
+    }
+    return false;
+  }
+  range(a,l){return (a===1&&this.def.yLayers?this.def.yLayers:this.def.layers)[l]}
+  center(p){return p.userData.c.clone().applyQuaternion(p.quaternion)}
+  inLayer(p,a,l){const d=this.center(p).dot(this.def.axes[a]),[lo,hi]=this.range(a,l);return d>lo&&d<hi}
+  period(a){return Math.round(2*PI/this.def.step[a])}
+  norm(a,t){const P=this.period(a);t=((t%P)+P)%P;return t>P/2?t-P:t}
+  inverse(m){return {a:m.a,l:m.l,t:this.norm(m.a,-m.t)}}
+  get busy(){return !!this.cur||this.queue.length>0}
+  push(m,dur,kind){this.queue.push({...m,dur,kind})}
+  record(m){
+    const last=this.history.at(-1);
+    if(last&&last.a===m.a&&last.l===m.l){
+      last.t=this.norm(m.a,last.t+m.t); if(!last.t) this.history.pop();
+    }else this.history.push({a:m.a,l:m.l,t:m.t});
+  }
+  shuffle(){
+    if(this.busy) return;
+    let prev=-1; const d=this.def, A=d.axes.length;
+    for(let i=0;i<this.cfg.len;i++){
+      let a; do a=Math.random()*A|0; while(a===prev); prev=a;
+      const l=d.shuffle[Math.random()*d.shuffle.length|0];
+      const t=this.period(a)===2?1:(Math.random()<.5?1:-1);
+      this.push({a,l,t},.11,'shuffle');
+    }
+    if(d.tips) for(let a=0;a<4;a++) if(Math.random()<.75) this.push({a,l:0,t:Math.random()<.5?1:-1},.11,'shuffle');
+  }
+  solve(){
+    if(this.busy) return;
+    [...this.history].reverse().forEach(m=>this.push(this.inverse(m),.17,'solve'));
+  }
+  reset(){this.queue=[];this.cur=null;this.history=[];this.pieces.forEach(p=>p.quaternion.identity());this.intro=1}
+  update(dt,sound){
+    if(!this.cur&&this.queue.length){
+      const m=this.queue.shift();
+      const pieces=this.pieces.filter(p=>this.inLayer(p,m.a,m.l));
+      this.cur={m,pieces,start:pieces.map(p=>p.quaternion.clone()),k:0};
+      if(sound) sfx.slide(m.dur*.9);
+    }
+    let done=null;
+    if(this.cur){
+      const c=this.cur, {m}=c;
+      c.k=Math.min(1,c.k+dt/m.dur);
+      const k=c.k, s=m.kind==='user'||m.kind==='undo'?1.15:.5;
+      const e=1+(s+1)*(k-1)**3+s*(k-1)**2;        // snappy magnetic overshoot
+      const q=new THREE.Quaternion().setFromAxisAngle(this.def.axes[m.a],m.t*this.def.step[m.a]*e);
+      c.pieces.forEach((p,i)=>p.quaternion.copy(q).multiply(c.start[i]));
+      if(k>=1){
+        c.pieces.forEach(p=>p.quaternion.normalize());
+        this.cur=null; this.record(m); done=m;
+        if(sound) sfx.clack();
+      }
+    }
+    this.intro=Math.max(0,this.intro-dt*.9);
+    const spread=this.intro**3*.9;
+    this.pieces.forEach(p=>p.position.copy(this.center(p)).multiplyScalar(spread));
+    return done;
+  }
+}
+
+/* ================= SCENES ================= */
+function makeView(canvas){
+  const r=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true});
+  r.toneMapping=THREE.ACESFilmicToneMapping;
+  const env=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture;
+  const cam=new THREE.PerspectiveCamera(30,1,.1,100);
+  return {r,env,cam};
+}
+function makeScene(view,p){
+  const s=new THREE.Scene(); s.environment=view.env;
+  const k=new THREE.DirectionalLight(0xffffff,1.4); k.position.set(4,8,6);
+  const rim=new THREE.DirectionalLight(0x8a7bff,1.6); rim.position.set(-7,-2,-3);
+  s.add(k,rim,p.root); return s;
+}
+const START=new THREE.Quaternion().setFromEuler(new THREE.Euler(.5,-.65,0));
+
+/* home cards */
+const thumb=makeView(document.createElement('canvas'));
+thumb.r.setSize(400,400,false); thumb.cam.position.z=14.5;
+const cards=LIST.map((cfg,i)=>{
+  const el=document.createElement('div');
+  el.className='card glass'; el.style.animationDelay=i*.1+'s';
+  el.innerHTML=`<canvas width="400" height="400"></canvas><h3>${cfg.name}</h3><small>${cfg.info}</small>
+    <div class="row"><button>⤮ Shuffle</button><button>✦ Solve</button><button class="pri">Play →</button></div>`;
+  $('#cards').append(el);
+  const p=new Puzzle(cfg); p.root.quaternion.copy(START);
+  const card={el,p,scene:makeScene(thumb,p),ctx:el.querySelector('canvas').getContext('2d'),hover:false};
+  const [a,b]=el.querySelectorAll('button');
+  a.onclick=e=>{e.stopPropagation();p.shuffle()};
+  b.onclick=e=>{e.stopPropagation();p.solve()};
+  el.onclick=()=>open(cfg);
+  el.onpointerenter=()=>{card.hover=true;sfx.tick()};
+  el.onpointerleave=()=>card.hover=false;
+  return card;
+});
+$('#allShuffle').onclick=()=>{sfx.tick();cards.forEach(c=>c.p.shuffle())};
+$('#allSolve').onclick=()=>{sfx.tick();cards.forEach(c=>c.p.solve())};
+
+/* play view */
+const stage=$('#stage'), view=makeView(stage);
+let game=null, scene=null, moves=0, t0=0, elapsed=0, timing=false, armed=false, zoom=1;
+
+function open(cfg){
+  sfx.tick();
+  game=new Puzzle(cfg); game.root.quaternion.copy(START); scene=makeScene(view,game);
+  $('#title').textContent=cfg.name; $('#home').style.display='none'; $('#play').style.display='block';
+  zoom=1; clearStats(); resize(); scrollTo(0,0);
+}
+function clearStats(){moves=0;elapsed=0;timing=false;armed=false;$('#win').classList.remove('show');$('#state').textContent='Solved';hud()}
+function hud(){$('#moves').textContent=moves;$('#time').textContent=elapsed.toFixed(2)}
+$('#back').onclick=()=>{game=null;$('#play').style.display='none';$('#home').style.display='block'};
+$('#shuffle').onclick=()=>{if(game.busy)return;clearStats();game.shuffle()};
+$('#solve').onclick=()=>{if(game.busy)return;timing=armed=false;$('#win').classList.remove('show');game.solve()};
+$('#undo').onclick=()=>{const m=game.history.at(-1);if(m&&!game.busy)game.push(game.inverse(m),.2,'undo')};
+$('#reset').onclick=()=>{sfx.clack();game.reset();clearStats()};
+$('#again').onclick=()=>$('#shuffle').click();
+document.querySelectorAll('.mute').forEach(b=>b.onclick=()=>{muted=!muted;document.querySelectorAll('.mute').forEach(x=>x.textContent=muted?'🔇':'🔊')});
+addEventListener('keydown',e=>{
+  if(!game) return;
+  if(e.code==='Space'){e.preventDefault();$('#shuffle').click()}
+  if(e.code==='Enter'){e.preventDefault();$('#solve').click()}
+  if(e.key==='z'&&(e.ctrlKey||e.metaKey)) $('#undo').click();
+});
+
+function finished(m){
+  if(m.kind==='shuffle'){ if(!game.busy){armed=true;$('#state').textContent='Go!'} return }
+  if(m.kind!=='solve'){moves++; if(armed&&!timing){timing=true;t0=performance.now()-100}}
+  hud();
+  if(game.busy) return;
+  const ok=game.isSolved();
+  $('#state').textContent=ok?'Solved':'Mixed';
+  if(!ok) return;
+  if(m.kind==='solve'){game.history=[];sfx.win();burst(70)}
+  else if(armed){
+    timing=armed=false; game.history=[]; sfx.win(); burst(220);
+    $('#winText').textContent=`${elapsed.toFixed(2)} seconds · ${moves} moves`;
+    $('#win').classList.add('show');
+  }
+}
+
+/* pointer: turn layers or orbit */
+const ray=new THREE.Raycaster();
+let drag=null;
+stage.onpointerdown=e=>{
+  stage.setPointerCapture(e.pointerId);
+  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),view.cam);
+  game.root.updateMatrixWorld(true);
+  const hit=ray.intersectObjects(game.pieces,true)[0];
+  drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,hit:null};
+  if(hit&&!game.busy){
+    const piece=hit.object.parent;
+    drag.hit={piece,p:game.inner.worldToLocal(hit.point.clone()),n:hit.face.normal.clone().applyQuaternion(piece.quaternion)};
+  }
+};
+stage.onpointermove=e=>{
+  if(!drag) return;
+  if(drag.hit){
+    const dx=e.clientX-drag.sx, dy=e.clientY-drag.sy;
+    if(Math.hypot(dx,dy)>14){turn(drag.hit,new THREE.Vector2(dx,dy).normalize());drag=null}
+    return;
+  }
+  const qy=new THREE.Quaternion().setFromAxisAngle(Y,(e.clientX-drag.x)*.008);
+  const qx=new THREE.Quaternion().setFromAxisAngle(X,(e.clientY-drag.y)*.008);
+  game.root.quaternion.premultiply(qy).premultiply(qx);
+  drag.x=e.clientX; drag.y=e.clientY;
+};
+stage.onpointerup=stage.onpointercancel=()=>drag=null;
+stage.onwheel=e=>{e.preventDefault();zoom=Math.min(1.6,Math.max(.7,zoom+e.deltaY*.001));resize()};
+
+function screen(v){
+  const p=game.inner.localToWorld(v.clone()).project(view.cam);
+  return new THREE.Vector2(p.x*innerWidth/2,-p.y*innerHeight/2);
+}
+function turn({piece,p,n},dir){
+  let best=null, score=-9;
+  game.def.axes.forEach((axis,a)=>{
+    if(Math.abs(axis.dot(n))>.9) return;
+    const count=(a===1&&game.def.yLayers?game.def.yLayers:game.def.layers).length;
+    let l=0; while(l<count&&!game.inLayer(piece,a,l)) l++;
+    if(l===count) return;
+    const vel=axis.clone().cross(p); vel.addScaledVector(n,-vel.dot(n));
+    if(vel.length()<.05) return;
+    const s=screen(p.clone().addScaledVector(vel.normalize(),.3)).sub(screen(p)).normalize().dot(dir);
+    // the sign follows the direction of the drag
+    if(Math.abs(s)>score){score=Math.abs(s);best={a,l,t:s>0?1:-1}}
+  });
+  if(best){if(game.period(best.a)===2)best.t=1;$('#win').classList.remove('show');game.push(best,.22,'user')}
+}
+
+/* liquid glass highlight follows pointer */
+addEventListener('pointermove',e=>document.querySelectorAll('.glass').forEach(el=>{
+  const r=el.getBoundingClientRect();
+  el.style.setProperty('--mx',e.clientX-r.left+'px'); el.style.setProperty('--my',e.clientY-r.top+'px');
+}));
+
+/* confetti */
+const fx=$('#fx'), fc=fx.getContext('2d');
+let bits=[];
+function burst(n){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*PI*2, s=rnd(3,14);
+    bits.push({x:innerWidth/2,y:innerHeight/2,vx:Math.cos(a)*s,vy:Math.sin(a)*s-4,r:rnd(3,8),a:rnd(0,6),life:1,h:rnd(0,360)});
+  }
+}
+function confetti(dt){
+  fc.clearRect(0,0,fx.width,fx.height);
+  const f=dt*60;
+  bits=bits.filter(b=>b.life>0);
+  for(const b of bits){
+    b.x+=b.vx*f; b.y+=b.vy*f; b.vy+=.22*f; b.vx*=.99; b.a+=.15*f; b.life-=dt*.5;
+    fc.save(); fc.translate(b.x,b.y); fc.rotate(b.a); fc.globalAlpha=Math.max(0,b.life);
+    fc.fillStyle=`hsl(${b.h},95%,65%)`; fc.fillRect(-b.r,-b.r/2,b.r*2,b.r*Math.abs(Math.sin(b.a*2))+1); fc.restore();
+  }
+}
+
+function resize(){
+  fx.width=innerWidth; fx.height=innerHeight;
+  view.r.setPixelRatio(Math.min(devicePixelRatio,2));
+  view.r.setSize(innerWidth,innerHeight,false);
+  const a=innerWidth/innerHeight;
+  view.cam.aspect=a;
+  view.cam.position.z=(a<1?15/a:innerHeight<700?22:19)*zoom;
+  view.cam.updateProjectionMatrix();
+}
+addEventListener('resize',resize); resize();
+
+let last=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(game){
+    const done=game.update(dt,true);
+    if(done) finished(done);
+    if(game){
+      if(timing){elapsed=(now-t0)/1000;hud()}
+      game.root.position.y=Math.sin(now/900)*.07;
+      const lock=game.busy;
+      ['#shuffle','#solve','#undo'].forEach(s=>$(s).disabled=lock);
+      view.r.render(scene,view.cam);
+    }
+  }else cards.forEach((c,i)=>{
+    c.p.update(dt,false);
+    c.p.root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(Y,dt*(c.hover?1.2:.3)));
+    c.p.root.position.y=Math.sin(now/700+i)*.1;
+    thumb.r.render(c.scene,thumb.cam);
+    c.ctx.clearRect(0,0,400,400); c.ctx.drawImage(thumb.r.domElement,0,0,400,400);
+  });
+  confetti(dt);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
