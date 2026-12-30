@@ -1,0 +1,6 @@
+index.html
+admin.html
+content.json
+worker.js
+README-SETUP.md
+FILES.txt
